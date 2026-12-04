@@ -115,7 +115,7 @@ graph LR
 | **T02.1** | 牌编码与发牌 | `tiles.ts`、`types.ts`、`deal.ts` | T01.3 | ① `tileOf(2,9)===26`、`suitOf(26)===2`、`rankOf(26)===9`；② `buildWall()` 长度 108，每种牌型恰好 4 张；③ `deal()` 后四家 14/13/13/13 且 `wall.length===55`，总和 108 守恒；④ `label(0)==='一萬'`、`label(17)==='九條'`；⑤ `Meld`/`ClaimWindow`/`MahjongState`/`PlayerView` 类型齐全 |
 | **T02.2** | 胡牌内核 | `hu.ts` | T02.1 | ① 下表用例 **A1–A12 全绿**；② `winningTiles` 单次调用 < 5ms（console.time 验证）；③ `isCompleteHand` 对同一输入永远返回同值（纯函数，无内部状态残留） |
 | **T02.3** | **番种：主番取 MAX + 加番累加（含自摸）** | `fan.ts` | T02.2 | ① 用例 **G3 组（f1–f27）全绿**；② `calcMainFan` 对「清一色+碰碰胡」返回 `{name:'清对', fan:4}` 而**不是** 2+2；③ 对「龙七对」返回 `{name:'龙七对', fan:4}` 而**不是** 2+4；④ 天地胡满足时**忽略其他主番**（清一色+天胡仍返回 4）；⑤ **自摸必须出现在 `calcBonusFan` 里（`fan===1`）**，点炮时**不得**出现（D-2 补）；⑥ `fanToMultiplier(1..5)` 严格等于 `[1,2,4,8,16]`，`fanToMultiplier(9)===16`（封顶） |
-| **T02.4** | **结算：指数计分 + 刮风下雨 + 流局** | `score.ts` | T02.3 | ① 用例 **G4 组（s1–s22）全绿**；② `scoreWin`「B=2、k=2、清一色+杠上开花」返回 **16**（2+1+1=4 番 → ×8 → ×2）；③ **自摸 +1 番**：平胡自摸 2 番 → 每家 2 分（共收 6），点炮同牌型只收 1 分；④ `scoringModel='linear'` 时同一场景返回 8（对照断言，证明两条路径都在且可切）；⑤ 杠分 `2×B / 1×B / 1×B`，暗杠不再是 2；⑥ 流局 花猪 `2×B` / 查大叫 `1×B` / 幸存奖励 `1×B`；⑦ 任何单局 `delta` 四家之和 `=== 0`（含幸存奖励的付出方向） |
+| **T02.4** | **结算：指数计分 + 刮风下雨 + 流局** | `score.ts` | T02.3 | ① 用例 **G4 组（s1–s22）全绿**；② `scoreWin`「B=2、k=2、清一色+杠上开花」返回 **16**（2+1+1=4 番 → ×8 → ×2）；③ **自摸 +1 番**：平胡自摸 2 番 → 每家 2 分（共收 6），点炮同牌型只收 1 分；④ `scoringModel='linear'` 时同一场景返回 8（对照断言，证明两条路径都在且可切）；⑤ 杠分 **`2×B`（直杠独付）/ `2×B`（暗杠三家）/ `1×B`（补杠三家）**，总收梯度 6B > 3B > 2B（D-3 v1.3：暗杠**也是** 2×B）；⑥ 流局 花猪 `2×B` / 查大叫 `1×B` / 幸存奖励 `1×B`（**每对一份**）；⑦ 任何单局 `delta` 四家之和 `=== 0`（含幸存奖励的付出方向） |
 | **T02.5** | 番型明细结构 + 结算条目 | `fan.ts`、`score.ts`、`types.ts` | T02.4 | ① `FanResult` 含 `items/mainFan/mainName/covered/bonusFan/bloodFan/rawFan/totalFan/multiplier/score`（十个字段，一个都不能少）；② `ScoreResult.items` 是 `SettleItem[]`（`{label,value,delta}`），**UI 不需要硬编码任何番种名**（ADR-001 验收）；③ 结算条目顺序固定：加番 → 主番 → 序位 → 「N 番 → ×M」→ 「× 底分 B = S 分」→ 付款方式；④ 封顶时第 3 段文案必须是「9 番（封顶 5 番）→ ×16」，不能只显示 5 番（否则玩家以为引擎算错）；⑤ 覆盖率：11 个番种名每个至少 1 条用例断言 `items` 里出现它 |
 
 > **这些用例不是拍脑袋写的**：A1–A6、A8、A10 与 D1–D20 的期望值已用独立脚本按 `ARCHITECTURE.md` 的同款伪代码**实跑验证过**（33 个断言）。其中两个最初写错的用例已修正，别改回去：
@@ -206,7 +206,7 @@ graph LR
 | **T03.3** | 杠三种 + 补摸 + 抢杠窗口 | `engine.ts` | T03.2 | ① 明杠/暗杠/补杠后 `wall.length` 各减 1、杠分与 C4/C5/C6 一致；② 补杠前若有人听该牌 → `phase==='awaitingRobGang'` 且**此时未收杠分**；③ 抢杠胡成 → 杠被取消、`melds` 仍是 `peng`、番型含 `抢杠胡`；④ 全部 pass → 正常补杠；⑤ `wall.length<2` 时 `legalActions` 不含任何杠 |
 | **T03.4** | 冻结 / 结束 / 8 局局制 | `engine.ts` | T03.3 | ① 胡后该座位 `huFlags=true`，`legalActions` 空，`advanceTurn` 跳过它；② `activeSeats.length===1` → `roundSettled` 且 `reason==='lastStanding'`；③ `wall.length===0` 且需要摸牌 → `roundSettled` 且走查叫；④ 第 8 局后 `phase==='matchSettled'` 且 `matchScores` 有 8 行；⑤ 庄家 = 上局首个胡者，流局连庄（用 2 局用例验证） |
 | **T03.5** | 麻将 AI | `ai.ts` | T03.4 | ① `decideMissing` 取张数最少花色，并列时选 `suit` 最小（万优先）；② `scoreDiscard` 对「缺门牌」恒低于任意非缺门牌（差值 > 500）；③ `decideDiscard` 对同一输入确定（纯函数）；④ `decideClaim` 在能胡时**必选** `'hu'`（normal 档）；⑤ 三档 `level` 都返回合法动作（不出 `undefined`） |
-| **T03.6** | **响应窗口 3s 超时 + 血战序位 + 幸存奖励接线** | `engine.ts`、`__tests__/engine.test.ts` | T03.5 | ① `phase==='ClaimWindow'` 时 `CLAIM_TIMEOUT` 动作可用，且**只把未申报者补成 pass**、不覆盖已申报；② 超时 3000ms 与牌速设置无关；③ `winOrder` 正确记录 k=1,2,3，且 `scoreWin` 取到对应 `F_blood`；④ 只剩 1 家未胡时触发幸存奖励：每位已胡玩家 `-1×B`、幸存者 `+(已胡人数)×B`，且四家和为 0；⑤ 关闭 `enableSurviveBonus` 时无此收付 |
+| **T03.6** | **响应窗口 3s 超时 + 血战序位 + 幸存奖励接线** | `engine.ts`、`__tests__/engine.test.ts` | T03.5 | ① `phase==='ClaimWindow'` 时 `CLAIM_TIMEOUT` 动作可用，且**只把未申报者补成 pass**、不覆盖已申报；② 超时 3000ms 与牌速设置无关；③ `winOrder` 正确记录 k=1,2,3，且 `scoreWin` 取到对应 `F_blood`；**★ 顺序硬约束：先算钱、后 push**（`payHu` 的 `k` 依赖 `winOrder.length`，先 push 会让 k 整体后移 → 金额翻倍且零和断言照样通过）；④ 幸存奖励**每对一份**：只剩 1 家未胡时 = 每位已胡 `-1×B`、幸存者 `+(已胡人数)×B`；若 2 胡 + 2 幸存则 `[-2,-2,+2,+2]`，四家和恒为 0；⑤ 关闭 `enableSurviveBonus` 时无此收付 |
 | **T03.7** | 全 AI 回归测试 | `__tests__/ai.test.ts`、`engine.test.ts` | T03.6 | ① 跑 **300 局**（seed 0..299），每局都能推进到 `RoundOver`，**无异常抛出**；② 每局每步 `legalActions(seat)` 都包含实际执行的动作；③ 每局 `delta` 四家和 === 0（含刮风下雨 + 查罚 + 幸存奖励）；④ 单局步数 < 2000（护栏未触发）；⑤ 胡牌判定 `p99 < 5ms`（GDD A-P1）；⑥ 平均单局 reduce 次数 < 400（性能哨兵） |
 
 **T03 完成标记**：`npm test -- mahjong` 全绿，200 局自动对局在 10s 内跑完。
@@ -439,7 +439,7 @@ graph TD
 | **f24** | `scoreWin` | 清对 + 3 加番 + k=3，B=5（raw 9 番） | `totalFan===5`（封顶）→ `multiplier===16` → **`score===80`**；**反向断言**：`score !== 45`（线性值）且 `score !== 1280`（未封顶 256 倍） |
 | **f25** | `fanToMultiplier` | 番数 `1/2/3/4/5/6/9` | 严格返回 `[1,2,4,8,16,16,16]`（前 5 个是 `2^(n-1)`，后面全 16） |
 | **f26** | `scoreWin` | 平胡 + 抢杠，**k=2**，B=1（1+1+1 = 3 番） | `multiplier===4` → `score===4`；**反向断言**：`score !== 3`（线性值）且 `score !== 2`（若漏算「抢杠」或漏算「序位」） |
-| **f27** | `scoreWin` | **D-12 回归**：清一色 + 碰碰胡 + **自摸**，k=1，B=1 | `mainName==='清对'`（4 番）+ 自摸 1 = **5 番** → `multiplier===16` → **`score===16`**；**反向断言**：`score !== 8`（＝把碰碰胡记成 1 番的旧算例）、`score !== 4`（＝清对不带自摸） |
+| **f27** | `scoreWin` | **D-12 回归**：清一色 + 碰碰胡 + **自摸**，k=1，B=1 | `mainName==='清对'`（4 番）+ 自摸 1 = **5 番** → `multiplier===16` → **`score===16`**；**反向断言**：`score !== 8`（＝把碰碰胡记成 1 番的旧算例）、`score !== 4`（＝清对不带自摸）。**状态：实现已正确（T02 审查实跑验证过），测试由工程师在 T03 补齐，不要改实现** |
 
 ### G4 · 麻将计分与收付（22）
 
@@ -453,10 +453,10 @@ graph TD
 | s4 | `resolveClaims` | 一炮双响：座位 1 打牌，0 胡（S=4）、2 胡（S=2） | `[+4,-6,+2,0]` |
 | s5 | `resolveClaims` | 一炮三响（S 均 2） | 点炮者 `-6`，三家各 `+2` |
 | s6 | `payGang` | 直杠，座位 1 点杠座位 3，B=1 | `[0,-2,0,+2]`（`2×B`，独付） |
-| s7 | `payGang` | 暗杠 座位 2，B=1 | `[-1,-1,+3,-1]`（`1×B` 三家） |
-| s8 | `payGang` | 补杠 座位 0，B=1 | `[+3,-1,-1,-1]` |
+| s7 | `payGang` | 暗杠 座位 2，B=1 | **`[-2,-2,+6,-2]`**（**`2×B`** 三家各付，总收 6B；D-3 v1.3 裁决，不是 `[-1,-1,3,-1]`） |
+| s8 | `payGang` | 补杠 座位 0，B=1 | `[+3,-1,-1,-1]`（`1×B` 三家，总收 3B） |
 | s9 | `payGang` | 同 s8 但 `enableKongScore=false` | 全 `0`，且牌墙仍 -1、仍补牌 |
-| s10 | `payGang` | 座位 2 已胡，座位 0 暗杠 | 座位 2 的 delta 为 `0` |
+| s10 | `payGang` | 座位 2 已胡，座位 0 暗杠，B=1 | **`[+4,-2,0,-2]`**（已胡者不付；`2×B` 只剩 2 家付） |
 | s11 | `settleDraw` | 座位 1 花猪，B=1 | 向 3 家各赔 `2` → `-6`，其余各 `+2` |
 | s12 | `settleDraw` | 座位 1、2 都是花猪 | 两只花猪互不赔；只赔非花猪 |
 | s13 | `settleDraw` | 座位 0 听牌、座位 3 未听，B=1 | `[+1,0,0,-1]` |
@@ -608,7 +608,7 @@ graph TD
 | ID | 被测对象 | 输入 / 步骤 | 期望（照 C# 原值） | 来源 |
 |---|---|---|---|---|
 | x1 | `sevenPairs` | `MahjongTestHand.From("11223344556677", suit=TONG)` | `{seven:true, dragon:false}` | MahjongWinningTests |
-| x2 | `canWin` | 同 x1 手牌，但手里**仍留缺门牌** | `false`，`invalidReason==='MissingSuitRemains'`（`isCompleteHand` 为 `true`） | MahjongWinningTests |
+| x2 | `canWin` | 同 x1 手牌，但手里**仍留缺门牌** | `false`（`isCompleteHand` 仍为 `true`）。**注：降级为布尔断言** —— 实现层 `canWin` 不返回 `invalidReason` 枚举，不为一条测试单造一套 reason 类型；缺门路径由 x2 + `h9/A7` 双重覆盖 | MahjongWinningTests（降级） |
 | x3 | `winningTiles` | `"11122233344455"`（TIAO），扫 27 张 | 只在 `TIAO 1..5` 中返回合法胡张；每张 `calcMainFan.fan===4`（清对取 4，**不重复计** 清一色2+碰碰胡2） | MahjongWinningTests |
 | x4 | `winningTiles` 性能 | 1000 次枚举 | `avgMs < 5.0`（C# 断言原值 5ms） | MahjongWinningTests |
 | x5 | `rng` | 同 seed + 同 `streamTag`，连抽 **108** 次 | 逐项相等（等价 `buildWall` 全等） | DeterministicRngTests |
