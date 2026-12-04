@@ -1921,7 +1921,7 @@ type MahjongPhase =
 
 映射关系：`choosingMissing→DeclaringMissing`、`awaitingDiscard→Discard`、`awaitingClaim→ClaimWindow`、`awaitingRobGang→KongSupplement(内部子态)`、`roundSettled→RoundOver`。
 
-> **实现选择**：抢杠仍用**内部子态**（`state.pendingRobGang !== null`）而不是新增顶层 phase，否则 GDD 枚举就对不上了；`KongSupplement` 期间 `pendingRobGang` 非空即表示「正在等抢杠申报」。
+> **实现选择**：抢杠仍用**内部子态**（`state.robGang !== null`，字段名以 `types.ts` 为准）而不是新增顶层 phase，否则 GDD 枚举就对不上了；`KongSupplement` 期间 `robGang` 非空即表示「正在等抢杠申报」。
 
 ---
 
@@ -2144,6 +2144,8 @@ export function calcSettle(i: DdSettleInput): { delta: [number, number, number];
 > 1. `delta[landlord]` 是**两家之和**，不是单家（农民胜时地主一次付两份，容易漏乘 2）。
 > 2. 封顶要卡在**倍率**上（`min(cap, M_i)`）而不是卡在**金额**上（`min(cap, S_i)`）。B=5 时两者差 5 倍，用例 `m16` 会抓出来。
 
+> **加倍阶段必须有超时兜底（v1.3 补充）**：真人 10 秒不选 → 视为**不加倍**（`mult=1`），常量 `DOUBLE_TIMEOUT_MS = 10000` 放在 `doudizhu/types.ts`，**不进配置表**（单机不需要玩家调）。没有这条，真人局会永久停在 `Doubling` —— AI 早就选完了，界面却等一个不存在的输入。
+
 ### 15.3.6 状态机（GDD §2.1 指定名）
 
 ```ts
@@ -2161,7 +2163,8 @@ stateDiagram-v2
     Bidding --> Bidding: 第 3 次全不叫 → 强制首位叫 1 分
     Bidding --> RevealBottom: LandlordDecided
     RevealBottom --> Doubling: 底牌归地主（17→20）
-    Doubling --> Playing: AllDecided（或开关关闭）
+    RevealBottom --> Playing: enableDoubling=false（**不进 Doubling 态**）
+    Doubling --> Playing: AllDecided（或集体超时 → 默认不加倍）
     Playing --> Playing: PLAY / PASS（两家连过 → LEAD）
     Playing --> Settle: SomeoneEmpty
     Settle --> RoundOver: Settled

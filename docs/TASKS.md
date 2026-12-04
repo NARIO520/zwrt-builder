@@ -491,6 +491,13 @@ graph TD
 
 ### G6 · 斗地主 14 牌型（24）—— **比较键 = 最大 rank**
 
+> **`Pattern` 的形状定死**（T04.2 ② 要断言四元组，字段语义不许自由发挥）：
+> `{ type: PatternType; compareKey: number; size: number; length?: number }`
+> - `size` = **整手总张数**（所有牌型都有，`SINGLE=1`、`PAIR=2`、`STRAIGHT=5/6/…`、`PLANE_SINGLE=8/12/16`）
+> - `length` = **连牌节数**，**只有连型（STRAIGHT / DOUBLE_STRAIGHT / PLANE / PLANE_SINGLE / PLANE_PAIR）才有**；单张/对子/三张/炸弹/王炸/四带二**不设该字段**（不要写成 `length: 1`）
+> - `compareKey` = 比较键；连型取**最大** rank，其余取该组 rank
+> - 非法牌型一律返回 `null`（不抛错、不返回部分结果）
+
 | ID | 被测函数 | 输入 | 期望 |
 |---|---|---|---|
 | p1 | `identifyPattern` | `3` | `{type:'SINGLE', compareKey:3, size:1}` |
