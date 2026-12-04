@@ -1,12 +1,14 @@
+import { useOrientation } from './ui/hooks/useOrientation';
 import { AppRouter } from './ui/AppRouter';
 
 /**
- * 应用根：只负责挂载路由，不持有任何游戏状态。
+ * 应用根：挂载方向检测 + 路由，不持有任何游戏状态。
  *
- * 各屏幕（主菜单 / 麻将桌 / 后续斗地主桌）由 `ui/AppRouter.tsx` 管理；
- * 存档读写统一走 `ui/hooks/useSave.ts`，localStorage 只在 `storage/saveStore.ts` 出现。
+ * `useOrientation` 只在 `<html>` 上写 `data-orientation` 属性，
+ * CSS 据此切换布局 —— 零 remount、零状态搬家。
  */
 export function App(): JSX.Element {
+  useOrientation();
   return <AppRouter />;
 }
 

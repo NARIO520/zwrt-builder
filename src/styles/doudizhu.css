@@ -1,0 +1,581 @@
+/* ============================================================================
+ * doudizhu.css — 竖屏斗地主桌（T05.2）
+ * 布局：顶部 HUD → 左家 / 出牌区 / 右家 → 底牌 → 我的手牌 → 操作区
+ * 只使用 tokens.css 的令牌，牌面全部由 CSS/SVG 绘制。
+ * ========================================================================== */
+
+.dd-screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background-image: radial-gradient(
+    120% 80% at 50% 30%,
+    var(--c-felt-center) 0%,
+    var(--c-felt) 55%,
+    var(--c-felt-edge) 100%
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * 顶栏
+ * ------------------------------------------------------------------------- */
+.dd-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-2);
+  padding: var(--gap-2) var(--gap-3) 0;
+  font-size: var(--fs-xs);
+  color: var(--c-text-dim);
+}
+
+.dd-topbar-back {
+  padding: var(--gap-1) var(--gap-2);
+  border-radius: var(--r-pill);
+  color: var(--c-text);
+  background-color: var(--c-primary-45);
+}
+
+.dd-topbar-info {
+  letter-spacing: 0.06em;
+}
+
+.dd-topbar-speed {
+  color: var(--c-text-mute);
+}
+
+/* ---------------------------------------------------------------------------
+ * 牌桌网格：左家 / 出牌区 / 右家
+ * ------------------------------------------------------------------------- */
+.dd-table {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr) 80px;
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--gap-2);
+  padding: var(--gap-2);
+}
+
+/* 座位面板 */
+.dd-seat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap-1);
+  padding: var(--gap-1);
+  border-radius: var(--r-card);
+  background-color: var(--c-panel-soft);
+  box-shadow: inset 0 0 0 var(--bw-1) var(--c-surface-10);
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.dd-seat.is-turn {
+  box-shadow: inset 0 0 0 var(--bw-2) var(--c-gold), 0 0 12px var(--c-gold-20);
+}
+
+.dd-seat-head {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-1);
+}
+
+.dd-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background-color: var(--c-primary);
+  color: var(--c-text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 var(--bw-1) var(--c-gold-45);
+}
+
+.dd-seat-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dd-seat-name {
+  font-size: var(--fs-xs);
+  color: var(--c-text);
+}
+
+.dd-seat-count {
+  font-size: 10px;
+  color: var(--c-text-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.dd-seat-cards {
+  display: flex;
+  gap: 1px;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 72px;
+}
+
+.dd-badge-landlord {
+  font-style: normal;
+  font-size: 9px;
+  padding: 0 3px;
+  border-radius: var(--r-pill);
+  background-color: var(--c-accent);
+  color: var(--c-surface);
+  margin-left: 2px;
+}
+
+.dd-badge-farmer {
+  font-style: normal;
+  font-size: 9px;
+  padding: 0 3px;
+  border-radius: var(--r-pill);
+  background-color: var(--c-primary);
+  color: var(--c-text);
+  margin-left: 2px;
+  box-shadow: inset 0 0 0 var(--bw-1) var(--c-gold-45);
+}
+
+/* ---------------------------------------------------------------------------
+ * 出牌区
+ * ------------------------------------------------------------------------- */
+.dd-river {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-2);
+  padding: var(--gap-2);
+  border-radius: var(--r-card);
+  background-color: var(--c-primary-24);
+  box-shadow: inset 0 0 0 var(--bw-1) var(--c-surface-06);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dd-river-empty {
+  font-size: var(--fs-sm);
+  color: var(--c-text-mute);
+}
+
+.dd-played {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap-1);
+}
+
+.dd-played-label {
+  font-size: var(--fs-xs);
+  color: var(--c-text-dim);
+}
+
+.dd-played-cards {
+  display: flex;
+  gap: 2px;
+  flex-wrap: nowrap;
+}
+
+.dd-played-pattern {
+  font-size: 10px;
+  color: var(--c-text-mute);
+}
+
+.dd-river-meta {
+  font-size: 10px;
+  color: var(--c-text-mute);
+}
+
+/* ---------------------------------------------------------------------------
+ * 底牌
+ * ------------------------------------------------------------------------- */
+.dd-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-2);
+  padding: var(--gap-1) var(--gap-2);
+}
+
+.dd-bottom-label {
+  font-size: var(--fs-xs);
+  color: var(--c-text-dim);
+}
+
+.dd-bottom-cards {
+  display: flex;
+  gap: 2px;
+}
+
+/* ---------------------------------------------------------------------------
+ * 我的手牌
+ * ------------------------------------------------------------------------- */
+.dd-me {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-1);
+  padding: 0 var(--gap-2);
+}
+
+.dd-me-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--gap-1) 0;
+}
+
+.dd-me-name {
+  font-size: var(--fs-sm);
+  color: var(--c-text);
+}
+
+.dd-me-count {
+  font-size: var(--fs-xs);
+  color: var(--c-text-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.dd-hand {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 1px;
+  padding: var(--gap-1) 0 var(--gap-2);
+  min-height: calc(var(--dd-card-h, 60px) + var(--gap-2));
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.dd-hand.is-active {
+  cursor: pointer;
+}
+
+.dd-hand-empty {
+  font-size: var(--fs-xs);
+  color: var(--c-text-mute);
+}
+
+/* ---------------------------------------------------------------------------
+ * 扑克牌（纯 CSS 绘制）
+ * ------------------------------------------------------------------------- */
+.dd-card {
+  position: relative;
+  width: var(--dd-card-w, 38px);
+  height: var(--dd-card-h, 53px);
+  border-radius: var(--r-card-dd);
+  background-color: var(--c-tile-face);
+  box-shadow: var(--sh-tile);
+  flex-shrink: 0;
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+  overflow: hidden;
+}
+
+.dd-card.is-selected {
+  transform: translateY(-8px);
+  box-shadow: var(--sh-sel);
+  z-index: 1;
+}
+
+.dd-card.is-dim {
+  opacity: 0.4;
+}
+
+.dd-card.is-back {
+  background-color: var(--c-tile-back);
+  box-shadow: inset 0 0 0 var(--bw-1) var(--c-tile-back-line);
+}
+
+.dd-card-back-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.dd-card-back-mark::after {
+  content: '';
+  width: 60%;
+  height: 60%;
+  border-radius: 50%;
+  border: var(--bw-1) solid var(--c-tile-back-line);
+}
+
+/* 牌面内容 */
+.dd-card-corner {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+
+.dd-card-corner--tl {
+  top: 2px;
+  left: 3px;
+}
+
+.dd-card-corner--br {
+  bottom: 2px;
+  right: 3px;
+  transform: rotate(180deg);
+}
+
+.dd-card-rank {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--c-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.dd-card-suit {
+  font-size: 8px;
+  color: var(--c-ink);
+}
+
+.dd-card[data-red='true'] .dd-card-rank,
+.dd-card[data-red='true'] .dd-card-suit {
+  color: var(--c-accent);
+}
+
+.dd-card-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 18px;
+  color: var(--c-ink);
+}
+
+.dd-card[data-red='true'] .dd-card-center {
+  color: var(--c-accent);
+}
+
+/* 王 */
+.dd-joker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+
+.dd-joker--big {
+  color: var(--c-accent);
+}
+
+.dd-joker--small {
+  color: var(--c-ink);
+}
+
+.dd-card-rank--joker {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------------
+ * 操作区
+ * ------------------------------------------------------------------------- */
+.dd-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-2);
+  padding: var(--gap-1) var(--gap-2) var(--gap-2);
+}
+
+.dd-bid,
+.dd-double,
+.dd-play {
+  flex-wrap: wrap;
+}
+
+.dd-bid-hint,
+.dd-double-hint {
+  font-size: var(--fs-xs);
+  color: var(--c-text-dim);
+  width: 100%;
+  text-align: center;
+}
+
+.dd-btn {
+  min-height: var(--touch-min);
+  padding: 0 var(--gap-4);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--c-text-on-gold);
+  background-image: linear-gradient(180deg, var(--c-surface) 0%, var(--c-gold-80) 100%);
+  box-shadow: var(--sh-btn);
+  transition: transform var(--dur-fast) var(--ease-out), filter var(--dur-fast) var(--ease-out);
+}
+
+.dd-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+  filter: brightness(0.96);
+}
+
+.dd-btn--primary {
+  /* 主按钮已经默认金色 */}
+
+.dd-btn--ghost {
+  color: var(--c-text-dim);
+  background-color: var(--c-primary-45);
+  box-shadow: inset 0 0 0 var(--bw-1) var(--c-surface-20);
+}
+
+.dd-btn:disabled {
+  opacity: 0.3;
+}
+
+/* ---------------------------------------------------------------------------
+ * 结算弹窗
+ * ------------------------------------------------------------------------- */
+.dd-modal {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--c-overlay);
+  padding: var(--gap-4);
+}
+
+.dd-modal-card {
+  width: min(360px, 100%);
+  max-height: 80vh;
+  overflow-y: auto;
+  border-radius: var(--r-table);
+  background-color: var(--c-panel-solid);
+  box-shadow: var(--sh-panel);
+  padding: var(--gap-4);
+}
+
+.dd-modal-head {
+  text-align: center;
+  margin-bottom: var(--gap-3);
+}
+
+.dd-modal-title {
+  font-size: var(--fs-lg);
+  color: var(--c-text);
+}
+
+.dd-modal-sub {
+  font-size: var(--fs-sm);
+  color: var(--c-text-dim);
+  margin-top: var(--gap-1);
+}
+
+.dd-settle-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-1);
+  margin-bottom: var(--gap-3);
+}
+
+.dd-settle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--fs-sm);
+  padding: var(--gap-1) var(--gap-2);
+  border-radius: var(--r-card);
+  background-color: var(--c-primary-45);
+}
+
+.dd-settle-name {
+  flex: 1;
+  color: var(--c-text-dim);
+}
+
+.dd-settle-value {
+  color: var(--c-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.dd-settle-delta {
+  flex: 1;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.dd-settle-seats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-1);
+  margin-bottom: var(--gap-3);
+}
+
+.dd-settle-seat {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+  padding: var(--gap-2) var(--gap-3);
+  border-radius: var(--r-card);
+  background-color: var(--c-primary-45);
+}
+
+.dd-settle-seat.is-plus {
+  box-shadow: inset 0 0 0 var(--bw-1) var(--c-gold-45);
+}
+
+.dd-settle-seat.is-minus {
+  opacity: 0.7;
+}
+
+.dd-settle-seat-name {
+  flex: 1;
+  font-size: var(--fs-sm);
+  color: var(--c-text);
+}
+
+.dd-settle-seat-delta {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--c-gold);
+}
+
+.dd-settle-seat-total {
+  font-size: var(--fs-xs);
+  color: var(--c-text-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.dd-modal-actions {
+  display: flex;
+  gap: var(--gap-2);
+  justify-content: center;
+}
+
+/* ---------------------------------------------------------------------------
+ * Toast
+ * ------------------------------------------------------------------------- */
+.dd-toast {
+  position: fixed;
+  bottom: calc(var(--safe-bottom) + 80px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  padding: var(--gap-2) var(--gap-4);
+  border-radius: var(--r-pill);
+  background-color: var(--c-accent);
+  color: var(--c-surface);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  pointer-events: none;
+}

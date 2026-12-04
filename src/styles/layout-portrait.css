@@ -1,0 +1,28 @@
+/* ============================================================================
+ * layout-portrait.css — 竖屏布局变量（§15.4.2）
+ * 竖屏基准：720×1280，dp 宽 ≈360
+ * 网格定义由 mahjong.css / doudizhu.css 按各自结构给出，
+ * 本文件只重定义 CSS 变量。
+ * ========================================================================== */
+
+:root[data-orientation='portrait'] {
+  --tile-w: clamp(30px, 8.4vw, 44px);
+  --tile-h: calc(var(--tile-w) * 4 / 3);
+  --dock-tile-w: 26px;
+  --dock-tile-h: calc(var(--dock-tile-w) * 4 / 3);
+  --hand-overlap: -0.40;
+  --fan-step: 0deg;
+  --dd-fan-step: 1.35deg;
+  --river-cols: 9;
+}
+
+/* 手牌重叠：负数 = 向左压叠 */
+:root[data-orientation='portrait'] .mj-hand > .mj-tile {
+  margin-left: calc(var(--tile-w) * var(--hand-overlap));
+}
+
+/* 斗地主扇形步进 */
+:root[data-orientation='portrait'] .dd-hand > .dd-card {
+  transform: rotate(calc(var(--i) * var(--dd-fan-step)));
+  transform-origin: bottom center;
+}

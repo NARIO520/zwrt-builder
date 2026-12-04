@@ -78,12 +78,8 @@ body {
   padding-right: var(--safe-right);
 }
 
-/* 横屏交给 layout-landscape.css 的三栏布局，这里先放开宽度限制 */
-@media (orientation: landscape) {
-  #root {
-    max-width: none;
-  }
-}
+/* 横屏布局由 layout-landscape.css 的 :root[data-orientation='landscape'] 接管，
+   这里不再用 @media 覆盖 max-width —— 方向检测统一走 data-orientation 属性。 */
 
 h1,
 h2,

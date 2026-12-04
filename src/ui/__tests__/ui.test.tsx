@@ -39,9 +39,16 @@ function settledState(): MahjongState {
 }
 
 describe('T05.1 · 主菜单', () => {
-  it('展示金币与两个玩法入口，斗地主为「即将上线」且不可点', () => {
+  it('展示金币与两个玩法入口，斗地主可点', () => {
     const save = createDefaultSave();
-    render(<MainMenu save={save} onStartMahjong={vi.fn()} onOpenSettings={vi.fn()} />);
+    render(
+      <MainMenu
+        save={save}
+        onStartMahjong={vi.fn()}
+        onStartDoudizhu={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />,
+    );
 
     expect(screen.getByText('蜀麻牌局')).toBeInTheDocument();
     // 金币数值用类名锁定：战绩区也有 '0' 文本，getByText 会撞多元素。
@@ -51,14 +58,34 @@ describe('T05.1 · 主菜单', () => {
     expect(mahjong).toBeEnabled();
 
     const doudizhu = screen.getByRole('button', { name: /斗地主/ });
-    expect(doudizhu).toBeDisabled();
-    expect(screen.getByText('即将上线')).toBeInTheDocument();
+    expect(doudizhu).toBeEnabled();
   });
 
   it('点「血战麻将」触发进入回调', () => {
     const onStart = vi.fn();
-    render(<MainMenu save={createDefaultSave()} onStartMahjong={onStart} onOpenSettings={vi.fn()} />);
+    render(
+      <MainMenu
+        save={createDefaultSave()}
+        onStartMahjong={onStart}
+        onStartDoudizhu={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />,
+    );
     fireEvent.click(screen.getByRole('button', { name: /血战麻将/ }));
+    expect(onStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('点「斗地主」触发进入回调', () => {
+    const onStart = vi.fn();
+    render(
+      <MainMenu
+        save={createDefaultSave()}
+        onStartMahjong={vi.fn()}
+        onStartDoudizhu={onStart}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /斗地主/ }));
     expect(onStart).toHaveBeenCalledTimes(1);
   });
 });

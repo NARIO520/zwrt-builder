@@ -1,0 +1,90 @@
+/* ============================================================================
+ * layout-landscape.css — 横屏布局变量 + 网格覆盖（§15.4.2）
+ * 横屏基准：1280×720
+ * 三栏环绕：左对手 | 牌河 | 右对手，底部手牌 + 右下角操作
+ * ========================================================================== */
+
+:root[data-orientation='landscape'] {
+  --tile-w: clamp(34px, 5.0vw, 54px);
+  --tile-h: calc(var(--tile-w) * 4 / 3);
+  --dock-tile-w: 30px;
+  --dock-tile-h: calc(var(--dock-tile-w) * 4 / 3);
+  --hand-overlap: -0.26;
+  --fan-step: 0deg;
+  --dd-fan-step: 0deg;
+  --river-cols: 13;
+}
+
+/* ---- 麻将桌横屏：三栏环绕 ---- */
+:root[data-orientation='landscape'] .mj-table {
+  grid-template-columns: 1fr minmax(0, 2.4fr) 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'hud      hud      hud'
+    'oppLeft  river    oppRight';
+}
+
+:root[data-orientation='landscape'] .mj-seat--top {
+  grid-area: hud;
+  flex-direction: row;
+  justify-content: center;
+}
+
+:root[data-orientation='landscape'] .mj-seat--left {
+  grid-area: oppLeft;
+}
+
+:root[data-orientation='landscape'] .mj-seat--right {
+  grid-area: oppRight;
+}
+
+:root[data-orientation='landscape'] .mj-river {
+  grid-area: river;
+}
+
+/* ---- 斗地主桌横屏：同三栏 ---- */
+:root[data-orientation='landscape'] .dd-table {
+  grid-template-columns: 1fr minmax(0, 2.4fr) 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'hud      hud      hud'
+    'oppLeft  river    oppRight';
+}
+
+:root[data-orientation='landscape'] .dd-seat--top {
+  grid-area: hud;
+  flex-direction: row;
+  justify-content: center;
+}
+
+:root[data-orientation='landscape'] .dd-seat--left {
+  grid-area: oppLeft;
+}
+
+:root[data-orientation='landscape'] .dd-seat--right {
+  grid-area: oppRight;
+}
+
+:root[data-orientation='landscape'] .dd-river {
+  grid-area: river;
+}
+
+/* ---- 操作区：右下角竖列 ---- */
+:root[data-orientation='landscape'] .mj-actions,
+:root[data-orientation='landscape'] .dd-actions {
+  display: flex;
+  flex-direction: column;
+  justify-self: end;
+  align-self: end;
+  gap: var(--gap-2);
+}
+
+/* ---- 手牌重叠：横屏压叠更轻 ---- */
+:root[data-orientation='landscape'] .mj-hand > .mj-tile {
+  margin-left: calc(var(--tile-w) * var(--hand-overlap));
+}
+
+/* ---- 斗地主横屏不扇形（平铺） ---- */
+:root[data-orientation='landscape'] .dd-hand > .dd-card {
+  transform: none;
+}
