@@ -1,0 +1,117 @@
+name: Build Android APK
+
+# 出包流水线：逻辑测试先挡住一半问题，再进 gradle。
+# 本机无 JDK / Android SDK，所有安卓编译只发生在这里。
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: assembleRelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # --- 三道闸门：类型 → 单测 → 打包 ---------------------------------
+      # 放在 gradle 之前，是为了避免 gradle 一次 5 分钟的试错。
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm run test:ci
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Capacitor sync
+        run: npx cap sync android
+
+      # --- 临时签名 ------------------------------------------------------
+      # 仓库内不存密钥：每次构建现场生成。代价是覆盖安装需先卸载旧版。
+      # 密码为公开的自签名口令，仅用于让 APK 可侧载安装，不承担任何安全职责。
+      - name: Generate throwaway keystore
+        run: |
+          set -euo pipefail
+          KS="$RUNNER_TEMP/shuma.keystore"
+          keytool -genkeypair -v \
+            -keystore "$KS" \
+            -alias shuma \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass shuma-cards-2026 -keypass shuma-cards-2026 \
+            -dname "CN=Shuma Cards, OU=Games, O=Shuma, L=Chengdu, ST=Sichuan, C=CN"
+          echo "SHUMA_KEYSTORE=$KS" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        env:
+          SHUMA_KEYSTORE: ${{ runner.temp }}/shuma.keystore
+          SHUMA_KEYSTORE_PASSWORD: shuma-cards-2026
+          SHUMA_KEY_ALIAS: shuma
+          SHUMA_KEY_PASSWORD: shuma-cards-2026
+        run: |
+          set -euo pipefail
+          chmod +x android/gradlew
+          cd android
+          ./gradlew assembleRelease --stacktrace --no-daemon
+
+      # --- 红线：校验真实 APK 的权限，而不是 grep 源码 manifest --------
+      # 这是「无广告、无联网」最硬的证明：合并后的 APK 里不许出现 INTERNET。
+      - name: Verify APK declares no INTERNET permission
+        run: |
+          set -euo pipefail
+          APK="$(find android/app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          if [ -z "$APK" ]; then echo "::error::未找到 APK 产物"; exit 1; fi
+          echo "APK: $APK"
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)"
+          echo "aapt2: $AAPT2"
+          "$AAPT2" dump permissions "$APK" | tee /tmp/apk-permissions.txt
+          if grep -q "android.permission.INTERNET" /tmp/apk-permissions.txt; then
+            echo "::error::APK 声明了 INTERNET 权限，违反「纯单机无联网」红线"
+            exit 1
+          fi
+          echo "红线校验通过：APK 无 INTERNET 权限"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: shuma-cards-apk
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload permission dump
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-permissions
+          path: /tmp/apk-permissions.txt
+          if-no-files-found: ignore

@@ -1,0 +1,222 @@
+%% 蜀麻牌局 · 类图（数据模型 + 服务层）
+%% 与 docs/ARCHITECTURE.md §5 保持一致，可直接粘到支持 Mermaid 的编辑器查看
+%% 约定：NumArray=number[], SeatArray=Seat[], MeldArray=Meld[], ClaimArray=Claim[],
+%%       FanArray=FanResult[], DiscardArray=Discard[], LogArray=LogEntry[], Scores2D=number[][]
+%%       Counts4=Counts[]（4 座位）, MeldArray4=Meld[][], number4=number[4], number18=number[18]
+%%       （别名仅为让 Mermaid 类图解析器稳定渲染；写代码时用真实 TS 类型）
+
+classDiagram
+    direction LR
+
+    %% ---------- 通用基础层 ----------
+    class TileCodec {
+        +suitOf(t number) number
+        +rankOf(t number) number
+        +tileOf(suit number, rank number) number
+        +countsFromTiles(tiles number[]) Counts
+        +tilesFromCounts(c Counts) number[]
+        +label(t number) string
+    }
+
+    class Rng {
+        +next(state number) number
+        +shuffle(arr number[], rngState number) number[]
+        +randomInt(state number, max number) RandomResult
+    }
+
+    class EventBus {
+        +on(type string, cb Function) Unsubscribe
+        +emit(e GameEvent) void
+    }
+
+    class SaveData {
+        +version number
+        +coins number
+        +mahjong MahjongStat
+        +doudizhu DdStat
+        +settings Settings
+    }
+
+    class Settings {
+        +sound boolean
+        +vibrate boolean
+        +speed Speed
+        +aiLevel AiLevel
+    }
+
+    class SaveStore {
+        +KEY string
+        +load() SaveData
+        +save(d SaveData) void
+        +applyMahjong(r MahjongRoundResult) SaveData
+        +applyDoudizhu(r DdRoundResult) SaveData
+        +clearStats() SaveData
+    }
+
+    %% ---------- 麻将 ----------
+    class Meld {
+        +kind MeldKind
+        +tile number
+        +from Seat
+    }
+
+    class Discard {
+        +seat Seat
+        +tile number
+        +afterGang boolean
+    }
+
+    class ClaimWindow {
+        +tile number
+        +from Seat
+        +eligible Seat[]
+        +received Record
+    }
+
+    class MahjongState {
+        +rev number
+        +phase MahjongPhase
+        +rngState number
+        +wall number[]
+        +counts Counts4
+        +melds MeldArray4
+        +missing number4
+        +river Discard[]
+        +turn Seat
+        +claim ClaimWindow
+        +robGang ClaimWindow
+        +huFlags boolean4
+        +huOrder Seat[]
+        +lastGangSeat Seat
+        +pendingGangTile number
+        +roundDelta number4
+        +matchScores number[][]
+        +matchRound number
+        +dealer Seat
+        +stepCount number
+    }
+
+    class MahjongEngine {
+        +reduce(s MahjongState, a MahjongAction) ReduceResult
+        +advanceTurn(s MahjongState, from Seat) MahjongState
+        +resolveClaims(s MahjongState) ReduceResult
+        +legalActions(s MahjongState, seat Seat) MahjongAction[]
+        +canWin(s MahjongState, seat Seat, tile number) boolean
+    }
+
+    class HuSolver {
+        +canFormSets(c Counts, need number) boolean
+        +canHu(c Counts, meldCount number) boolean
+        +sevenPairs(c Counts, meldCount number) SevenPairsResult
+        +isCompleteHand(c Counts, meldCount number) boolean
+        +winningTiles(c Counts, meldCount number) number[]
+        +isTenpai(c Counts, meldCount number) boolean
+    }
+
+    class FanCalculator {
+        +calcMainFan(ctx HuContext) MainFan
+        +calcBonusFan(ctx HuContext) FanArray
+        +mergeFan(main MainFan, bonus FanArray, k number, model string) FanResult
+        +fanToMultiplier(totalFan number, model string) number
+        +allTriplets(c Counts, melds Meld[]) boolean
+        +isFlush(c Counts, melds Meld[]) boolean
+        +isGoldHook(c Counts, melds Meld[]) boolean
+    }
+
+    class MahjongScore {
+        +scoreWin(s MahjongState, winner Seat, from Seat, ctx HuContext, k number) ScoreResult
+        +payGang(s MahjongState, seat Seat, kind MeldKind, from Seat) number4
+        +settleDraw(s MahjongState) SettleResult
+    }
+
+    class MahjongAI {
+        +decideMissing(c Counts) number
+        +decideDiscard(v PlayerView, level AiLevel) number
+        +decideClaim(v PlayerView, opts Claim[], level AiLevel) Claim
+        +scoreDiscard(v PlayerView, tile number, level AiLevel) number
+        +structureValue(c Counts, meldCount number) number
+        +ukeire(c Counts, meldCount number) number
+    }
+
+    %% ---------- 斗地主 ----------
+    class Pattern {
+        +type PatternType
+        +keyValue number
+        +length number
+        +size number
+    }
+
+    class DdState {
+        +rev number
+        +phase DdPhase
+        +rngState number
+        +hands number[][]
+        +bottom number[]
+        +landlord Seat
+        +turn Seat
+        +bidState BidState
+        +lastPlay LastPlay
+        +passCount number
+        +bombCount number
+        +playCounts number3
+        +table LogEntry[]
+        +winner Seat
+        +multiplier number
+        +deltas number3
+        +roundNo number
+        +stepCount number
+    }
+
+    class PatternSolver {
+        +identifyPattern(cards number[]) Pattern
+        +canBeat(next Pattern, prev Pattern) boolean
+        +findBeats(hand number[], prev Pattern) number[][]
+        +toValueCounts(cards number[]) number18
+    }
+
+    class DdEngine {
+        +reduce(s DdState, a DdAction) ReduceResult
+        +validatePlay(s DdState, cards number[]) boolean
+        +advanceTurn(s DdState) DdState
+    }
+
+    class DdScore {
+        +calcMultiplier(i DdSettleInput, farmer Seat) number
+        +calcSettle(i DdSettleInput) SettleResult
+        +springMult(state DdState) number
+    }
+
+    class DdAI {
+        +decideBid(v DdView, level AiLevel) number
+        +decideLead(v DdView, level AiLevel) DdAction
+        +decideFollow(v DdView, level AiLevel) DdAction
+        +handSplits(hand number[]) number[][]
+        +handStrength(hand number[]) number
+    }
+
+    %% ---------- UI 侧 ----------
+    class AiDriver {
+        +useAiDriver(state, act, dispatch, delay) void
+    }
+
+    %% ---------- 关系 ----------
+    MahjongEngine --> HuSolver
+    MahjongEngine --> FanCalculator
+    MahjongEngine --> MahjongScore
+    MahjongEngine --> MahjongState
+    MahjongAI --> HuSolver
+    MahjongAI --> FanCalculator
+    MahjongState --> Meld
+    MahjongState --> ClaimWindow
+    MahjongState --> Discard
+
+    DdEngine --> PatternSolver
+    DdEngine --> DdScore
+    DdEngine --> DdState
+    DdAI --> PatternSolver
+    DdState --> Pattern
+
+    AiDriver --> MahjongAI
+    AiDriver --> DdAI
+    SaveStore --> SaveData
+    SaveData --> Settings

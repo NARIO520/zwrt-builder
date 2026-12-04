@@ -1,0 +1,103 @@
+%% 蜀麻牌局 · 时序图（关键流程）
+%% 与 docs/ARCHITECTURE.md §6 保持一致
+
+sequenceDiagram
+    autonumber
+    participant UI as MahjongTable
+    participant Driver as useAiDriver
+    participant Eng as MahjongEngine
+    participant Hu as HuSolver
+    participant Fan as FanCalculator
+    participant Sc as MahjongScore
+    participant Save as SaveStore
+
+    Note over UI,Save: ① 开局 → 定缺 → 首轮出牌
+    UI->>Eng: dispatch(START_MATCH{seed})
+    Eng->>Eng: buildWall() + shuffle(rngState) + deal(14,13,13,13)
+    Eng-->>UI: events[dealt]，phase='choosingMissing'，wall.length=55
+    UI->>Eng: dispatch(CHOOSE_MISSING{seat:0, suit:1})
+    Driver->>Eng: dispatch(CHOOSE_MISSING{seat:1..3}) × 3（定时器由牌速决定）
+    Eng-->>UI: phase='awaitingDiscard'，turn=dealer
+
+    Note over UI,Save: ② 摸打循环 + 响应窗口
+    loop 直到 roundSettled
+        UI->>Eng: dispatch(DISCARD{seat,tile})
+        Eng->>Eng: 开 ClaimWindow(收集 eligible)
+        Eng-->>UI: phase='awaitingClaim'
+        Driver->>Eng: dispatch(CLAIM{seat:ai,'peng'})
+        UI->>Eng: dispatch(CLAIM{seat:0,'hu'})
+        Eng->>Eng: resolveClaims()
+        alt 有人胡
+            Eng->>Hu: isCompleteHand(hand+tile)
+            Hu-->>Eng: true
+            Eng->>Fan: calcMainFan(ctx) + calcBonusFan(ctx) + mergeFan(k)
+            Fan-->>Eng: {mainName, bonus, rawFan, totalFan=min(5,n), multiplier=2^(n-1)}
+            Eng->>Sc: scoreWin(state, winner, from, ctx, k)
+            Sc-->>Eng: {delta, fan}   %% S = B × multiplier
+            Sc-->>Eng: delta
+            Eng-->>UI: events[hu{...delta}]，huFlags[winner]=true
+            Eng->>Eng: advanceTurn(from)
+        else 有人碰/明杠
+            Eng->>Eng: 执行副露 → 该玩家 phase='awaitingDiscard'
+        else 全部 pass
+            Eng->>Eng: advanceTurn(from) → drawFor(next)
+        end
+    end
+
+    Note over UI,Save: ③ 一炮多响（点炮者对每一家分别付分）
+    Eng->>Eng: DISCARD{seat:1, tile:20}
+    Eng-->>UI: claimWindow{eligible:[0,2,3]}
+    UI->>Eng: CLAIM{seat:0,'hu'}
+    Driver->>Eng: CLAIM{seat:2,'hu'}
+    Eng->>Eng: CLAIM{seat:3,'pass'} → 收齐
+    Eng->>Sc: scoreWin(winner=0, from=1, k=1)  %% 清对4番 → ×8 → S=8
+    Sc-->>Eng: [+8,-8,0,0]
+    Eng->>Sc: scoreWin(winner=2, from=1, k=2)  %% 平胡1+序位1 = 2番 → ×2 → S=2
+    Sc-->>Eng: [0,-10,+2,0]
+    Eng-->>UI: events=[hu{0}, hu{2}]
+    Eng->>Eng: activeSeats=2 → 继续 advanceTurn
+
+    Note over UI,Save: ④ 补杠 → 抢杠胡
+    Eng->>Eng: GANG{seat:2, kind:'bu', tile:13}
+    Eng->>Hu: 检查其他家 winningTiles 是否含 13
+    Hu-->>Eng: [0]
+    Eng-->>UI: phase='awaitingRobGang'（此时不收杠分、不补摸）
+    UI->>Eng: CLAIM{seat:0,'hu'}
+    Eng->>Fan: mergeFan(main=平胡 1番, bonus=[抢杠 1番], k=1)
+    Fan-->>Eng: {totalFan:2, multiplier:2}   %% D-1：2^(2-1)=2
+    Eng->>Sc: scoreWin(winner=0, from=2, k=1)
+    Eng->>Eng: 取消补杠，melds[2] 仍为 peng
+
+    Note over UI,Save: ⑤ 本局结算 → 存档
+    Eng->>Sc: settleRound(reason)
+    Sc-->>Eng: {roundDelta, matchScores}
+    Eng-->>UI: events[settled]
+    UI->>Save: applyMahjong({delta, fan, win})
+    Save-->>UI: SaveData（金币更新）
+
+    Note over UI,Save: ⑥ 斗地主：叫分 → 出牌 → 结算
+    UI->>Eng: START{seed}（此处为 DdEngine）
+    Eng-->>UI: phase='bidding'
+    UI->>Eng: BID{seat:0, score:2}
+    Driver->>Eng: BID{seat:1,0} / BID{seat:2,3}
+    Eng-->>UI: landlord=2，bottom 翻开，hands[2]+=bottom
+    loop 出牌循环
+        UI->>Eng: PLAY{seat:0, cards}
+        Eng->>Eng: identifyPattern → canBeat(next, lastPlay)
+        Eng-->>UI: events[played]
+        Driver->>Eng: PASS{seat:1} → 两人连过则 lastPlay=null
+    end
+    Eng-->>UI: events[settled]，M_i=min(64, 叫分×mult_地主×mult_农民i×2^(炸+王炸)×春天)
+    UI->>Save: applyDoudizhu({delta, M_i, win})
+
+    Note over UI,Save: ⑦ AI 驱动（一个 effect 决定所有 AI 动作）
+    UI->>Driver: state.rev 变化
+    Driver->>Driver: pending = collectAiActions(state)
+    alt pending 为空
+        Driver-->>Driver: 不设定时器（轮到真人）
+    else 有 AI 待行动
+        Driver->>Driver: setTimeout(SPEED_DELAY[speed])
+        Driver->>Driver: aiDecide(view, seat, level) → 合法动作（含兜底）
+        Driver->>Eng: dispatch(action)
+        Eng-->>UI: {state, events}，rev+1 → 重新进入
+    end

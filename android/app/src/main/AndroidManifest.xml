@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+            android:name=".MainActivity"
+            android:label="@string/title_activity_main"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:launchMode="singleTask"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+        </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths"></meta-data>
+        </provider>
+    </application>
+
+    <!--
+      Permissions
+
+      本应用是纯单机棋牌，刻意不声明 android.permission.INTERNET：
+      Capacitor 通过 WebViewLocalServer 把 https://localhost 拦截映射到
+      bundle 内的 assets，不建立任何 socket，因此不需要网络权限。
+
+      保留 VIBRATE：出牌/胡牌/结算的震动反馈需要它（见 PRD §3.3.5，默认开启）。
+
+      不要在这里加回 INTERNET。CI 会用 aapt2 dump permissions 校验最终 APK，
+      一旦出现该权限构建即失败。
+    -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+</manifest>

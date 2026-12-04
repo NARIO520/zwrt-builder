@@ -1,0 +1,86 @@
+apply plugin: 'com.android.application'
+
+// ---------------------------------------------------------------------------
+// 签名配置
+//
+// 仓库内不保存任何密钥：CI 每次构建时用 keytool 临时生成 keystore，
+// 通过环境变量注入本文件。变量缺失时回退 debug 签名 —— 这样本地无密钥、
+// 或任何人 clone 后直接 assembleRelease 也能得到可安装的 APK。
+//
+// 环境变量：
+//   SHUMA_KEYSTORE           keystore 绝对路径
+//   SHUMA_KEYSTORE_PASSWORD  store 密码
+//   SHUMA_KEY_ALIAS          key 别名（默认 shuma）
+//   SHUMA_KEY_PASSWORD       key 密码（默认与 store 密码相同）
+//
+// 注意：每次 CI 用新密钥签名，覆盖安装会因签名不一致而失败，需先卸载旧版。
+// 这对单机自用包是可接受的代价，换来的是仓库零密钥泄漏风险。
+// ---------------------------------------------------------------------------
+def shumaKeyStorePath = System.getenv("SHUMA_KEYSTORE")
+def shumaHasKeyStore = shumaKeyStorePath != null &&
+        !shumaKeyStorePath.trim().isEmpty() &&
+        file(shumaKeyStorePath).exists()
+
+android {
+    namespace "com.shuma.cards"
+    compileSdk rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.shuma.cards"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            if (shumaHasKeyStore) {
+                storeFile file(shumaKeyStorePath)
+                storePassword System.getenv("SHUMA_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("SHUMA_KEY_ALIAS") ?: "shuma"
+                keyPassword System.getenv("SHUMA_KEY_PASSWORD") ?: System.getenv("SHUMA_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig shumaHasKeyStore ? signingConfigs.release : signingConfigs.debug
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
