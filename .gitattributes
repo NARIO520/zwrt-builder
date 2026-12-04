@@ -1,0 +1,14 @@
+# 行尾钉死：gradlew 必须保持 LF，否则 Linux/CI 上会
+# "/bin/sh^M: bad interpreter" 直接失败。
+* text=auto eol=lf
+
+android/gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+
+# 二进制资源不做行尾转换
+*.png binary
+*.jpg binary
+*.jks binary
+*.keystore binary
+*.apk binary
