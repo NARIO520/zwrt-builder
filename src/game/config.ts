@@ -10,6 +10,9 @@ import type { AiLevel } from '../core/types';
 /** 底分档位：只允许 1 / 2 / 5（GDD §7.1 C1）。 */
 export type BaseScore = 1 | 2 | 5;
 
+/** 计分模型：指数（默认，D-1 裁决）或线性（仅对照/应急）。 */
+export type ScoringModel = 'exponential' | 'linear';
+
 /** 允许的底分档位列表（设置面板遍历 / 校验共用）。 */
 export const BASE_SCORES: readonly BaseScore[] = [1, 2, 5];
 
@@ -19,10 +22,20 @@ export const DEFAULT_CLAIM_TIMEOUT_MS = 3000;
 /** 叫分全过重发上限默认值（GDD A-F3：第 3 次当场强制叫 1 分）。 */
 export const DEFAULT_MAX_REDEAL = 3;
 
-/** 麻将配置（C1–C6 + AI 档位）。 */
+/** 番数封顶默认值（5 番 → 16 倍，D-1）。 */
+export const DEFAULT_FAN_CAP = 5;
+
+/** 斗地主倍数封顶默认值（D-11：配对相乘，封顶 64）。 */
+export const DEFAULT_CAP_MULTIPLIER = 64;
+
+/** 麻将配置（C1–C1c + C2–C6 + AI 档位）。 */
 export interface MahjongConfig {
   /** C1 底分 B。 */
   baseScore: BaseScore;
+  /** C1b 计分模型（默认 exponential；linear 仅对照/应急）。 */
+  scoringModel: ScoringModel;
+  /** C1c 番数封顶（默认 5 → 16 倍；linear 模型下忽略）。 */
+  fanCap: number;
   /** C2 刮风下雨（杠分收付）。 */
   enableKongScore: boolean;
   /** C3 查大叫 / 查花猪（流局罚）。 */
@@ -60,6 +73,8 @@ export interface DoudizhuConfig {
 /** 麻将默认配置（G10 c9）。 */
 export const MAHJONG_DEFAULT: Readonly<MahjongConfig> = {
   baseScore: 1,
+  scoringModel: 'exponential',
+  fanCap: DEFAULT_FAN_CAP,
   enableKongScore: true,
   enableDrawPenalty: true,
   enableSurviveBonus: true,
@@ -68,7 +83,7 @@ export const MAHJONG_DEFAULT: Readonly<MahjongConfig> = {
   aiLevel: 'normal',
 };
 
-/** 斗地主默认配置（G10 c10）。 */
+/** 斗地主默认配置（G10 c10；capMultiplier 默认 64，见 D-11）。 */
 export const DOUDIZHU_DEFAULT: Readonly<DoudizhuConfig> = {
   baseScore: 1,
   enableDoubling: true,
@@ -77,7 +92,7 @@ export const DOUDIZHU_DEFAULT: Readonly<DoudizhuConfig> = {
   enableHint: true,
   confirmHighRisk: false,
   maxRedeal: DEFAULT_MAX_REDEAL,
-  capMultiplier: null,
+  capMultiplier: DEFAULT_CAP_MULTIPLIER,
 };
 
 /** 底分校验：非法值（含 3、0、'2'）一律回退 1（G10 c11）。 */
@@ -88,11 +103,18 @@ export function normalizeBaseScore(value: unknown): BaseScore {
   return 1;
 }
 
+/** 计分模型校验：只接受 'exponential' | 'linear'。 */
+export function normalizeScoringModel(value: unknown): ScoringModel {
+  return value === 'linear' ? 'linear' : 'exponential';
+}
+
 /** 麻将配置归一化：任一字段非法只回退该字段，其余保留。 */
 export function normalizeMahjongConfig(raw: unknown): MahjongConfig {
   const source = asRecord(raw);
   return {
     baseScore: normalizeBaseScore(source ? source.baseScore : undefined),
+    scoringModel: normalizeScoringModel(source ? source.scoringModel : undefined),
+    fanCap: pickPositiveInt(source, 'fanCap', MAHJONG_DEFAULT.fanCap),
     enableKongScore: pickBool(source, 'enableKongScore', MAHJONG_DEFAULT.enableKongScore),
     enableDrawPenalty: pickBool(source, 'enableDrawPenalty', MAHJONG_DEFAULT.enableDrawPenalty),
     enableSurviveBonus: pickBool(source, 'enableSurviveBonus', MAHJONG_DEFAULT.enableSurviveBonus),

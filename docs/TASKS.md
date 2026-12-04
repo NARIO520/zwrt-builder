@@ -29,6 +29,18 @@
 >
 > **力度提示**：D-1 与 D-11 都是「数学结构」级改动，但**都只落在两个函数**（`fanToMultiplier` / `calcMultiplier`）上，其余代码一行不动。用例是唯一防线——期望值已在本机用独立脚本逐条实算，**工程师不要凭直觉改数**。
 
+> ## ⚠️ v1.2.1 修订摘要（2026-12-04，T03 交付后复审）
+> 架构师按 40 条契约清单对账 T03（166 tests 全绿，200 局 1482ms），无严重缺陷；以下是复审回写。**没有新增文件、没有新增子步骤**。
+>
+> | 编号 | 内容 | 对本清单的影响 |
+> |---|---|---|
+> | **F-2** | 杠门槛 `wall.length >= 2` → **`>= 1`**（旧门槛让「海底捞月含杠后补摸」永远不可达，实测 150 局「补摸后牌墙空」= 0 次） | `T03.3` ⑤ 改写；**`e13` 反转为双向断言**（`===1` 含 gang / `===0` 不含）；新增验收信号「补摸摸最后一张成胡 → 番型同含 海底捞月+杠上开花+自摸」 |
+> | **F-1** | 抢杠窗口把第 4 张牌弄丢（实测 24 步 `Σcounts+wall+副露折算+river === 107`） | 无验收文字改动；要求补一条**逐步守恒断言** `=== 108` |
+> | **命名** | `reduce` → **`mahjongReducer`**（斗地主侧 `ddReducer`），避免两模块同名 import 打架 | `T04.4`/`T05` 实现时按此命名；§9.1 契约已同步 |
+> | **口径** | `rejected` **不推进 `rev`**、返回同一 `state` 引用；判断成败只看 `events` 里的 `rejected` | `T05.1` ④ 的「`state.rev` 不变时不重复触发」恰好依赖这条 |
+> | **护栏** | `InvariantError` 必须被 driver 接住，不许穿透到 render | 新增 `T05.1` ⑥（try/catch → 回主菜单 + 提示 + 用例） |
+> | **斗地主预检** | G8 的 m3/m4/m7 与 `T04.5` ④ 同犯 `B` 一字双义（m7 甚至三义）；`T04.2` ② 曾要求非连型也断言 `length`（与 `Pattern` 定义冲突，照抄必红） | 已全部改写：农民统一叫**甲/乙**、`B` 只指底分；`Pattern` 断言改为「`type`+`compareKey`+`size`，只有连型另断 `length`」 |
+
 ---
 
 ## 0. 怎么用这份清单
@@ -203,7 +215,7 @@ graph LR
 |---|---|---|---|---|
 | **T03.1** | 引擎骨架与阶段流转 | `engine.ts`、`types.ts` | T02.4 | ① `START_MATCH{seed:1}` 后 `phase==='choosingMissing'` 且 `wall.length===55`；② 4 家 `CHOOSE_MISSING` 齐后 `phase==='awaitingDiscard'`、`turn===dealer`、`sum(counts[dealer])%3===2`；③ `DISCARD` 后 `phase==='awaitingClaim'` 且 `claim.eligible` 只含合法申报者；④ 非法动作（不轮到你出牌 / 打不存在的牌）返回 `rejected` 事件且 state 不变 |
 | **T03.2** | 响应窗口仲裁 | `engine.ts` | T03.1 | ① 优先级 `胡 > 明杠 > 碰 > 过` 正确（构造三家同时申报的用例）；② **一炮多响**：两家申报 `hu` 时产生 **2 条 hu 事件**、点炮者合计付两份（直接复用 C3）；③ 同级多家（两家都能碰）按距打牌者逆时针近者优先；④ 窗口未收齐时不推进（`received` 只增） |
-| **T03.3** | 杠三种 + 补摸 + 抢杠窗口 | `engine.ts` | T03.2 | ① 明杠/暗杠/补杠后 `wall.length` 各减 1、杠分与 C4/C5/C6 一致；② 补杠前若有人听该牌 → `phase==='awaitingRobGang'` 且**此时未收杠分**；③ 抢杠胡成 → 杠被取消、`melds` 仍是 `peng`、番型含 `抢杠胡`；④ 全部 pass → 正常补杠；⑤ `wall.length<2` 时 `legalActions` 不含任何杠 |
+| **T03.3** | 杠三种 + 补摸 + 抢杠窗口 | `engine.ts` | T03.2 | ① 明杠/暗杠/补杠后 `wall.length` 各减 1、杠分与 C4/C5/C6 一致；② 补杠前若有人听该牌 → `phase==='awaitingRobGang'` 且**此时未收杠分**；③ 抢杠胡成 → 杠被取消、`melds` 仍是 `peng`、番型含 `抢杠胡`；④ 全部 pass → 正常补杠；⑤ **杠门槛 `wall.length >= 1`**（F-2 裁决，原 `>= 2` 会让「海底捞月含杠后补摸」永远不可达）：`wall.length===0` 时 `legalActions` 不含任何杠 |
 | **T03.4** | 冻结 / 结束 / 8 局局制 | `engine.ts` | T03.3 | ① 胡后该座位 `huFlags=true`，`legalActions` 空，`advanceTurn` 跳过它；② `activeSeats.length===1` → `roundSettled` 且 `reason==='lastStanding'`；③ `wall.length===0` 且需要摸牌 → `roundSettled` 且走查叫；④ 第 8 局后 `phase==='matchSettled'` 且 `matchScores` 有 8 行；⑤ 庄家 = 上局首个胡者，流局连庄（用 2 局用例验证） |
 | **T03.5** | 麻将 AI | `ai.ts` | T03.4 | ① `decideMissing` 取张数最少花色，并列时选 `suit` 最小（万优先）；② `scoreDiscard` 对「缺门牌」恒低于任意非缺门牌（差值 > 500）；③ `decideDiscard` 对同一输入确定（纯函数）；④ `decideClaim` 在能胡时**必选** `'hu'`（normal 档）；⑤ 三档 `level` 都返回合法动作（不出 `undefined`） |
 | **T03.6** | **响应窗口 3s 超时 + 血战序位 + 幸存奖励接线** | `engine.ts`、`__tests__/engine.test.ts` | T03.5 | ① `phase==='ClaimWindow'` 时 `CLAIM_TIMEOUT` 动作可用，且**只把未申报者补成 pass**、不覆盖已申报；② 超时 3000ms 与牌速设置无关；③ `winOrder` 正确记录 k=1,2,3，且 `scoreWin` 取到对应 `F_blood`；**★ 顺序硬约束：先算钱、后 push**（`payHu` 的 `k` 依赖 `winOrder.length`，先 push 会让 k 整体后移 → 金额翻倍且零和断言照样通过）；④ 幸存奖励**每对一份**：只剩 1 家未胡时 = 每位已胡 `-1×B`、幸存者 `+(已胡人数)×B`；若 2 胡 + 2 幸存则 `[-2,-2,+2,+2]`，四家和恒为 0；⑤ 关闭 `enableSurviveBonus` 时无此收付 |
@@ -221,12 +233,12 @@ graph LR
 | 编号 | 标题 | 涉及文件 | 依赖 | 验收标准（可测） |
 |---|---|---|---|---|
 | **T04.1** | 牌编码 / 发牌 / 叫分构造 | `cards.ts`、`types.ts`、`deal.ts` | T01.3 | ① `valueOf(0)===3`、`valueOf(51)===15`、`valueOf(52)===16`、`valueOf(53)===17`；② `deal()` 后三家 17 张 + `bottom.length===3`，54 张不重不漏；③ 叫分起始座位随机但由 `rngState` 决定（同 seed 同结果） |
-| **T04.2** | **14 牌型识别（比较键 = 最大 rank）** | `pattern.ts`（`identifyPattern`） | T04.1 | ① 用例 **G6 组（p1–p24）全绿**；② 每个用例断言 `type && compareKey && length && size` 四元组；③ **顺子/连对/飞机的 `compareKey` 取最大 rank**（`34567` → 7，不是 3）；④ 三条翅膀约束生效：翅膀与三张同点 → `null`、翅膀含双王 → `null`、连牌含 2/王 → `null`；⑤ `33344455` → `PLANE_SINGLE`（不是 `FOUR_TWO_PAIR`）；⑥ 非法 7 张 `3334445` → `null` |
+| **T04.2** | **14 牌型识别（比较键 = 最大 rank）** | `pattern.ts`（`identifyPattern`） | T04.1 | ① 用例 **G6 组（p1–p24）全绿**；② 每个用例断言 `type` + `compareKey` + `size` 三元组；**只有连型（STRAIGHT / DOUBLE_STRAIGHT / PLANE / PLANE_SINGLE / PLANE_PAIR）另断言 `length`**（非连型**不写** `length`，形状见 G6 头部定义）；③ **顺子/连对/飞机的 `compareKey` 取最大 rank**（`34567` → 7，不是 3）；④ 三条翅膀约束生效：翅膀与三张同点 → `null`、翅膀含双王 → `null`、连牌含 2/王 → `null`；⑤ `33344455` → `PLANE_SINGLE`（不是 `FOUR_TWO_PAIR`）；⑥ 非法 7 张 `3334445` → `null` |
 | **T04.3** | 压制与候选生成 | `pattern.ts`（`canBeat`、`findBeats`） | T04.2 | ① 用例 **G7 组（b1–b12）全绿**；② `findBeats` 返回的每一组都满足 `canBeat(identify(g), prev)===true`（**自校验断言**）；③ 炸弹/王炸排在结果末尾；④ `findBeats(hand, null)` 不返回空；⑤ 生成器产出的飞机候选必须过 3 条翅膀约束 |
 | **T04.4** | 引擎 | `engine.ts` | T04.3 | ① 3 分立即定地主并亮底牌；② 全员不叫 → 重发；**连续全过达 3 次时当场强制首位叫 1 分**（GDD A-F3，不是第 4 次）；③ 非法出牌返回 `rejected` 且 state 不变；④ 两人连续 `PASS` → `lastPlay=null`（自由出牌）；⑤ 手牌为空 → `roundSettled`；⑥ `playCounts` 正确记录每家出牌次数 |
-| **T04.5** | **配对相乘结算 + 64 倍封顶（D-11）** | `score.ts` | T04.4 | ① 用例 **G8 组（m1–m16）全绿**；② 公式 `M_i = 叫分 × mult_地主 × mult_农民i × 2^(炸+王炸) × 春天`，`S_i = B × min(64, M_i)`；③ **地主胜**：农民 i 各付 `S_i`（**含地主自己的倍率**）；**农民胜**：地主付**两份**（`Σ S_i`），两个农民的 `S_i` 可以不等；④ 用例 m4 复现 `B=2,call=3,地主×2,A×2,B×1,1炸` → 地主胜 `+72/-48/-24`（**不是 +36/-24/-12**，那是 GDD 旧口径）；⑤ `capMultiplier` 默认 **64**，设 `null` 时 m16 返回 `-1536/+768/+768`；⑥ 春天只看 `farmerPlayCount` 之和为 0，反春只看 `landlordPlayCount===1`，二者互斥；⑦ 封顶卡在**倍率**上而不是金额上（B=5 时用例能区分） |
+| **T04.5** | **配对相乘结算 + 64 倍封顶（D-11）** | `score.ts` | T04.4 | ① 用例 **G8 组（m1–m16）全绿**；② 公式 `M_i = 叫分 × mult_地主 × mult_农民i × 2^(炸+王炸) × 春天`，`S_i = B × min(64, M_i)`；③ **地主胜**：农民 i 各付 `S_i`（**含地主自己的倍率**）；**农民胜**：地主付**两份**（`Σ S_i`），两个农民的 `S_i` 可以不等；④ 用例 m4 复现「**底分 2，地主 ×2，农民甲 ×2，农民乙 ×1**，叫分 3，1 炸」→ 地主胜 `+72/-48/-24`（**不是 +36/-24/-12**，那是 GDD 旧口径）；⑤ `capMultiplier` 默认 **64**，设 `null` 时 m16 返回 `-1536/+768/+768`；⑥ 春天只看 `farmerPlayCount` 之和为 0，反春只看 `landlordPlayCount===1`，二者互斥；⑦ 封顶卡在**倍率**上而不是金额上（B=5 时用例能区分） |
 | **T04.6** | **加倍阶段（DOUBLING）** | `engine.ts`、`types.ts`、`ai.ts`、`play/DoublingBar.tsx` | T04.5 | ① 状态机按 `Bidding → RevealBottom → Doubling → Playing` 推进，`RevealBottom` 后地主手牌 17→20；② 三家各选 `1/2/4`，`doubling.received` 只记录不公开，`revealed===false` 时 UI 不得显示 AI 选择；③ 结算时 `revealed=true` 且结算页列出三家加倍；④ 关闭 `enableDoubling` → 跳过本阶段，全部 `×1`；⑤ AI 三档策略可区分（初级随机、中级按 `handStrength` 阈值、高级修正阈值），且任何情况返回合法 `1/2/4`；⑥ 切换加倍面板时手牌选中态不丢 |
-| **T04.7** | 斗地主 AI + 自动对局（含加倍决策） | `ai.ts`、`__tests__/engine.test.ts` | T04.6 | ① `handSplits` 对 17 张能拆出全部合法组且组数 ≤ 手牌数；② `decideBid` 三档都返回 `0 / 1 / 2 / 3` 之一且不超过当前最高分；③ 农民在队友剩 ≤2 张时**不压队友**（构造用例）；④ 跑 **100 局**全 AI 自动对局，每局到 `roundSettled`、无异常、`delta` 零和；⑤ 任何情况下 `decideLead/Follow` 都返回合法动作 |
+| **T04.7** | 斗地主 AI + 自动对局（含加倍决策） | `ai.ts`、`__tests__/engine.test.ts` | T04.6 | ① `handSplits` 对 17 张能拆出全部合法组且组数 ≤ 手牌数；② `decideBid` 三档都返回 `0 / 1 / 2 / 3` 之一且不超过当前最高分；③ 农民在队友剩 ≤2 张时**不压队友**（构造用例）；④ **跑 500 局**全 AI 自动对局（硬门），每局到 `roundSettled`、无异常、无非法动作、无死锁；且**逐步**校验四条不变量：(a) `Σdelta(3 家) === 0`（不是只在 `RoundOver`）；(b) **54 张守恒**按互斥分区算 `Σhands + bottom(未亮时) + Σ各家出牌堆(含各自 lastPlay) === 54`——`lastPlay` **只归入它所属那家的出牌堆，不额外加一项**，否则会出现「没少牌却 = 55/53」的假阳性；(c) `phase==='Playing'` ⇒ 三家手牌合计 `=== 54`（底牌已被地主吃进，`Doubling → Playing` 交界不漏账）；(d) 春天时序交叉校验：`landlordPlayCount` / `farmerPlayCount` 与 `hands` 张数在**同一个 reduce** 内互相对照，防「最后一手」漏算；⑤ 任何情况下 `decideLead/Follow` 都返回合法动作 |
 
 ### 5.1 单测用例表 D：牌型（`pattern.test.ts`）
 
@@ -283,7 +295,7 @@ graph LR
 
 | 编号 | 标题 | 涉及文件 | 依赖 | 验收标准（可测） |
 |---|---|---|---|---|
-| **T05.1** | 通用 UI 基件 + AI 司机 | `components/Buttons.tsx`、`components/Overlays.tsx`、`components/AvatarSeat.tsx`、`components/MahjongTile.tsx`、`hooks/useAiDriver.ts`、`hooks/useSave.ts`、`hooks/useSettings.ts`、`styles/tiles.css` | T01.6 | ① `GoldButton` 用 `--c-surface→--c-gold` 浅金渐变 + `--c-ink` 文字（**5 色制令牌，见 ARCH §15.5**，旧的 `--gold-*` 已废弃）；② `disabled` 时 `opacity:.3` 且不可点（PRD 3.3.3 要求置灰不隐藏）；③ `MahjongTile` 用 **SVG 矢量**画牌面：筒=同心圆点阵、条=竖竹节、万=汉字数字+「万」；三色用 `--c-primary/--c-accent/--c-ink`；**零图片请求、零字体渲染花色**；④ `useAiDriver` 在 `state.rev` 不变时不重复触发（用 fake timers 断言只 dispatch 一次）；⑤ 组件卸载后 `clearTimeout`（断言无「卸载后 dispatch」警告） |
+| **T05.1** | 通用 UI 基件 + AI 司机 | `components/Buttons.tsx`、`components/Overlays.tsx`、`components/AvatarSeat.tsx`、`components/MahjongTile.tsx`、`hooks/useAiDriver.ts`、`hooks/useSave.ts`、`hooks/useSettings.ts`、`styles/tiles.css` | T01.6 | ① `GoldButton` 用 `--c-surface→--c-gold` 浅金渐变 + `--c-ink` 文字（**5 色制令牌，见 ARCH §15.5**，旧的 `--gold-*` 已废弃）；② `disabled` 时 `opacity:.3` 且不可点（PRD 3.3.3 要求置灰不隐藏）；③ `MahjongTile` 用 **SVG 矢量**画牌面：筒=同心圆点阵、条=竖竹节、万=汉字数字+「万」；三色用 `--c-primary/--c-accent/--c-ink`；**零图片请求、零字体渲染花色**；④ `useAiDriver` 在 `state.rev` 不变时不重复触发（用 fake timers 断言只 dispatch 一次）；⑤ 组件卸载后 `clearTimeout`（断言无「卸载后 dispatch」警告）；⑥ **`mahjongReducer` 必须包在 `try/catch` 里**：捕获 `InvariantError`（步数护栏 / 摸空牌墙等「逻辑不可达」断言）后强制 `dispatch({type:'BACK_TO_IDLE'})` 并弹一次提示，**绝不允许异常穿透到 render 造成真机白屏**；同时补一条「注入必抛的 reducer stub 后界面仍可回到主菜单」的用例。**提示与 `console.error` 必须带错误上下文**——`phase` / `stepCount` / `seed` / 触发它的最后一条 `action`（JSON），否则线上出现白屏时无法复现（护栏抛错恰恰是最难复现的一类） |
 | **T05.2** | 主菜单 / 设置 / 关于 | `screens/MainMenu.tsx`、`components/SettingsPanel.tsx`、`ui/AppRouter.tsx`、`src/App.tsx` | T05.1 | ① 主菜单显示金币与胜率（来自存档，刷新不变）；② 两个入口按钮点击进入对应桌；③ 设置改牌速 → 重开页面仍保留（localStorage 断言）；④ 「清空战绩」需二次确认，确认后金币归零、settings 保留 |
 | **T05.3** | 麻将桌 UI | `screens/MahjongTable.tsx`、`play/MahjongHand.tsx`、`play/MahjongRiver.tsx`、`play/MahjongActions.tsx`、`styles/table.css` | T03.6, T05.2 | ① **竖屏 390×844 与横屏 844×390 都不溢出、不重叠**，且 480×854 小屏手牌双排生效（`document.body.scrollWidth === clientWidth`）；② 点选手牌上移 14px 且金色描边；③ 摸到的第 14 张与其余手牌留 8px 缝；④ 定缺面板三选一，选完 0.6s 收起；⑤ 「胡」需 1.5s 内二次确认，超时自动取消；⑥ 缺门牌左下角有三角标记；⑦ 已胡玩家头像有「已胡」徽章且手牌半透明置灰 |
 | **T05.4** | 斗地主桌 UI | `screens/DoudizhuTable.tsx`、`play/DoudizhuHand.tsx`、`play/DoudizhuActions.tsx` | T04.6, T05.2 | ① 手牌扇形用 `--dd-fan-step`（竖屏 1.35deg / 横屏 0deg）驱动 `rotate(calc(var(--i) * var(--dd-fan-step)))`，**不写死角度**；② 多选可用，非法出牌抖动 + 红色 Toast「牌型不合法」；③ 叫分按钮低于当前最高分时隐藏；④ 地主头像有 👑 且底牌翻开；⑤ 「提示」多次点击轮换候选；⑥ 无牌可压时「出牌」禁用并提示「要不起」 |
@@ -486,7 +498,7 @@ graph TD
 | e10 | `reduce` | 执行 `gang(ming)` | `wall.length-1`，且补牌来自牌墙**末尾** |
 | e11 | `reduce` | 补杠且他家可胡 | 先入抢杠窗口；抢杠成功 → meld 仍 `peng`、**无杠分**、第 4 张不回牌墙 |
 | e12 | `reduce` | 抢杠窗口全部 pass | 正常执行补杠（收杠分 + 补牌） |
-| e13 | `legalActions` | `wall.length===1` | 不含任何 `gang` |
+| e13 | `legalActions` | `wall.length===1` / `===0` | **F-2 裁决后双向断言**：`===1` 时**含** `gang`（补摸拿走最后一张 → `wall.length===0`，若成胡番型含 `海底捞月` + `杠上开花` + `自摸`）；`===0` 时**不含**任何 `gang` |
 | e14 | `reduce` | 3 家已胡，第 4 家仍在打 | 立即 `RoundOver` 且 `reason==='lastStanding'`，**不走查叫** |
 
 ### G6 · 斗地主 14 牌型（24）—— **比较键 = 最大 rank**
@@ -546,17 +558,25 @@ graph TD
 
 > 公式（唯一口径）：`M_i = 叫分 × mult_地主 × mult_农民i × 2^(炸弹数 + 王炸数) × 春天倍率`；`S_i = B × min(capMultiplier=64, M_i)`。
 > **地主胜**：农民 i 各付 `S_i`，地主收 `Σ S_i`。**农民胜**：地主付**两份**，农民 i 各收 `S_i`（两个 `S_i` 可以不等）。
+> ⚠️ **命名铁律（`B` 一字双义是本表最大的坑）**：`B` **只**表示**底分**；两个农民一律叫 **甲 / 乙**，禁止写作 `A×2, B×1`（那会同时踩「底分」和「农民乙」两个含义，`2×3×2×1` 还是 `1×3×2×1` 全凭猜）。**函数形参**建议直接叫 `baseScore / multLandlord / multFarmerJia / multFarmerYi`。
 > 所有期望值已用独立脚本实算，`delta` 三维和均为 0。
+>
+> | 记号 | 含义 |
+> |---|---|
+> | `B` | 底分（`baseScore`） |
+> | 甲 / 乙 | 两个农民（地主下家 = 甲，上家 = 乙） |
+> | `mult_地主` / `mult_甲` / `mult_乙` | 加倍阶段各自的 `1 / 2 / 4` |
+
 
 | ID | 被测函数 | 输入 | 期望 |
 |---|---|---|---|
 | m1 | `calcSettle` | B=1, 叫3, 全×1, 0 炸, 无春, **地主胜** | `M=3` → `[+6,-3,-3]` |
 | **m2** | `calcSettle` | B=1, 叫**2**, **地主×4**, 农民×1, **1 炸**, 地主胜 | `M=2×4×1×2=16` → `[+32,-16,-16]`（**地主倍率参与**：若按 GDD 旧口径会是 `+8`） |
-| **m3** | `calcSettle` | B=1, 叫3, **地主×2**, A×2, B×1, 1 炸, **农民胜** | A: `24`，B: `12` → `[-36,+24,+12]`（**两农民不等**） |
-| **m4** | `calcSettle` | **GDD §4.2 原例**：B=2, 叫3, 地主×2, A×2, B×1, 1 炸, 地主胜 | A: `M=24→S=48`，B: `M=12→S=24` → **`[+72,-48,-24]`**（**不是** GDD 的 `+36/-24/-12`） |
+| **m3** | `calcSettle` | B=1, 叫3, **地主×2**, 甲×2, 乙×1, 1 炸, **农民胜** | 甲: `M=24`，乙: `M=12` → `[-36,+24,+12]`（**两农民不等**） |
+| **m4** | `calcSettle` | **GDD §4.2 原例**：B=2, 叫3, 地主×2, 甲×2, 乙×1, 1 炸, 地主胜 | 甲: `M=24→S=48`，乙: `M=12→S=24` → **`[+72,-48,-24]`**（**不是** GDD 的 `+36/-24/-12`） |
 | m5 | `calcSettle` | 同 m4 但**农民胜** | `[-72,+48,+24]` |
 | **m6** | `calcSettle` | 地主胜，其余同 m1，**地主 mult 1 → 4** | `mult=1`: `[+6,-3,-3]`；`mult=4`: **`[+24,-12,-12]`**（两者**必须不同**，这是 D-11 的第一护栏） |
-| **m7** | `calcSettle` | 农民胜, 叫3, 地主×1, **A×4, B×1**, B(底分)=1 | `[-15,+12,+3]`（D-11 的第二护栏：农民胜时也按各自倍率分别算） |
+| **m7** | `calcSettle` | 农民胜, 叫3, 地主×1, **甲×4, 乙×1**, 底分 `B=1` | `[-15,+12,+3]`（D-11 的第二护栏：农民胜时也按各自倍率分别算） |
 | m8 | `calcMultiplier` | 叫1, 全×1, bomb=1, rocket=0 | `2` |
 | m9 | `calcMultiplier` | 叫1, 全×1, bomb=0, **rocket=1** | `2`（王炸计入同一个指数） |
 | m10 | `calcMultiplier` | 叫1, 全×1, bomb=2, rocket=1 | `2^3 = 8` |

@@ -35,3 +35,9 @@ keystore.properties
 # 测试与覆盖率
 coverage/
 .nyc_output/
+
+# TS 增量构建产物
+*.tsbuildinfo
+
+# 本地下载的构建产物（APK 不进仓库）
+build-artifacts/

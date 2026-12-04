@@ -100,7 +100,8 @@ describe('storage/schema', () => {
       enableSpring: true,
       enableHint: true,
       maxRedeal: 3,
-      capMultiplier: null,
+      // v1.2 D-11：斗地主倍数封顶默认 64（配对数乘），不再默认 null
+      capMultiplier: 64,
     });
   });
 });

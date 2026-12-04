@@ -1,4 +1,6 @@
 import '@testing-library/jest-dom/vitest';
+import { afterEach } from 'vitest';
+import { cleanup } from '@testing-library/react';
 
 /**
  * 全局测试准备。
@@ -10,6 +12,12 @@ import '@testing-library/jest-dom/vitest';
 const isDomEnvironment = typeof window !== 'undefined' && typeof document !== 'undefined';
 
 if (isDomEnvironment) {
+  // RTL 的自动清理依赖全局 afterEach；本仓 `globals: false`，必须手动注册，
+  // 否则组件用例之间 DOM 残留（getByText 撞多元素、queryByRole 误判存在）。
+  afterEach(() => {
+    cleanup();
+  });
+
   // jsdom 25 未实现 matchMedia；方向检测（useOrientation）与响应式组件都依赖它。
   if (typeof window.matchMedia !== 'function') {
     window.matchMedia = (query: string): MediaQueryList => {

@@ -97,7 +97,7 @@ classDiagram
     }
 
     class MahjongEngine {
-        +reduce(s MahjongState, a MahjongAction) ReduceResult
+        +mahjongReducer(s MahjongState, a MahjongAction) ReduceResult
         +advanceTurn(s MahjongState, from Seat) MahjongState
         +resolveClaims(s MahjongState) ReduceResult
         +legalActions(s MahjongState, seat Seat) MahjongAction[]
@@ -175,7 +175,7 @@ classDiagram
     }
 
     class DdEngine {
-        +reduce(s DdState, a DdAction) ReduceResult
+        +ddReducer(s DdState, a DdAction) ReduceResult
         +validatePlay(s DdState, cards number[]) boolean
         +advanceTurn(s DdState) DdState
     }

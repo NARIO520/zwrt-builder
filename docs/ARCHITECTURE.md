@@ -15,7 +15,7 @@
 | 测试 | Vitest 2.1（纯逻辑单测为主，jsdom 仅 1 个组件冒烟用例）；**189 条用例见 `TASKS.md` §9** |
 | 架构模式 | **规则内核 = 纯函数 Reducer（`(state, action) => {state, events}`）**，UI 只做订阅 + 渲染；AI 是纯函数；随机数走**状态内种子 RNG（分用途多流 + 游标随存档）**，保证 reducer 无副作用、可重放、可单测 |
 | 逻辑/UI 边界 | `src/mahjong`、`src/doudizhu`、`src/core` **零 DOM、零 React、零 window 引用**；`src/ui`、`src/styles` 是唯一接触 DOM 的地方 |
-| 麻将计分 | **指数模型** `S = B × 2^(番-1)`，**5 番封顶 = 16 倍**，11 番种（D-1 / D-2 补） |
+| 麻将计分 | **指数模型** `S = B × 2^(番-1)`，**5 番封顶 = 16 倍**，12 番种 = 8 主番 + 4 加番（D-1 / D-2 补） |
 | 斗地主计分 | **配对相乘 + 64 倍封顶**：`S_i = B × 叫分 × mult_地主 × mult_农民i × 2^(炸+王炸) × 春天`（D-11） |
 | 屏幕方向 | **横竖双布局自适应**，一套 state / 一套 DOM / 两套 CSS（v1.1 V1 变更） |
 | 源码文件数 | **64 个手写文件**（v1.0）→ **71 个**（v1.1 增量，见 §15.7，不含 `android/` 模板约 40 个） |
@@ -270,7 +270,7 @@ function canWin(state, seat, tile): boolean {
 
 > ⚠️ **本节的「数学结构」在 D-1 裁决后重新生效，但「番种表」已被替换 → 必读 §15.2**。
 > 仍有效：`multiplier = 2^(番-1)`、5 番封顶 = 16 倍、自摸 +1 番（D-4 已恢复）、`allTriplets` / `isFlush` 两个几何判定。
-> 已作废：12 种番型的**构成**（改为 §15.2.1 的 **11 种**：新增 清对 / 天胡·地胡 / 血战序位，删 带幺九 / 金钩钓 / 杠上炮，`基础胡` 改名 `平胡`）；`allSetsContainTerminal`（带幺九）与 `isGoldHook`（金钩钓）**直接删掉**（§15.9 D-10）。
+> 已作废：旧章节的番型**构成**（以 §15.2.1 的现行 **12 种**为准：8 主番 + 4 加番；新增 清对 / 天胡·地胡 / 血战序位，删 带幺九 / 金钩钓 / 杠上炮，`基础胡` 改名 `平胡`）；`allSetsContainTerminal`（带幺九）与 `isGoldHook`（金钩钓）**直接删掉**（§15.9 D-10）。
 > 结论：**照 §15.2 的 `FAN_VALUES` + `fanToMultiplier` 写，不要照下面的 `calcFan` 搬番种表。**
 
 
@@ -447,7 +447,7 @@ type TileOrigin =
 
 ```
 DdAction: GANG_BU(seat, tile)
-  ├─ 前置检查：melds 里存在 peng(tile) 且 counts[seat][tile]===1 且 wall.length >= 2
+  ├─ 前置检查：melds 里存在 peng(tile) 且 counts[seat][tile]===1 且 wall.length >= 1
   ├─ 计算 robSeats = 其他未胡玩家中 winningTiles() 含 tile 的座位
   ├─ robSeats 非空 → phase = 'awaitingRobGang'，**不收杠分、不补摸**，等待申报
   │    ├─ 有人 'hu' → 结算抢杠胡（补杠者独付），补杠被取消
@@ -845,7 +845,7 @@ classDiagram
     }
 
     class MahjongEngine {
-        +reduce(s MahjongState, a MahjongAction) ReduceResult
+        +mahjongReducer(s MahjongState, a MahjongAction) ReduceResult
         +advanceTurn(s MahjongState, from Seat) MahjongState
         +resolveClaims(s MahjongState) ReduceResult
         +legalActions(s MahjongState, seat Seat) MahjongAction[]
@@ -921,7 +921,7 @@ classDiagram
     }
 
     class DdEngine {
-        +reduce(s DdState, a DdAction) ReduceResult
+        +ddReducer(s DdState, a DdAction) ReduceResult
         +validatePlay(s DdState, cards NumArray) boolean
         +advanceTurn(s DdState) DdState
     }
@@ -1314,7 +1314,9 @@ sequenceDiagram
 ```
 1) reducer 纯函数：禁止 Date.now / Math.random / localStorage / window / console 副作用。
    随机数一律走 state.rngState（rng.ts），时间戳一律由 UI 层在消费事件时补。
-2) 每次 reduce 必须 state.rev += 1（useAiDriver 的 effect 依赖它）。
+2) **成功**的 reduce 必须 state.rev += 1（useAiDriver 的 effect 依赖它）。
+   `rejected` **不推进 rev**，且返回**同一个 state 引用**（T03 复审裁定）：好处是非法动作不引起 React 重渲染。
+   ⇒ 下游判断动作成败**只看 events 里有没有 `rejected`**，禁止用 `rev` 变没变来推断。
 3) reducer 返回值恒为 { state, events }，events 顺序 = 真实发生顺序。
 4) 所有分数变化必须出现在某个事件的 delta: number[] 里，且单局所有 delta 之和 === 0。
 5) 非法动作不抛异常，返回 { state, events: [{type:'rejected', reason}] }，由 UI 提示。
@@ -1562,7 +1564,7 @@ grep -c "INTERNET" android/app/src/main/AndroidManifest.xml   # 期望 0
 | A2 | **杠分只涉及未胡玩家**（已胡者不再收付杠分） | 结算 | 改 `payGang` 的 payer 集合 |
 | A3 | **花猪只赔给「未胡且非花猪」的玩家**（已胡者不参与） | 流局结算 | 改 `settleDraw` |
 | A4 | **查叫按「非自摸」算番**（自摸番不计入最大可胡倍数） | 流局结算 | 改 `maxTenpaiMultiplier` 的 ctx |
-| A5 | **牌墙剩 < 2 张时禁止任何杠**（防止补摸后无牌可摸的歧义） | 杠的合法性 | 改一个 `if` |
+| A5 | **牌墙剩 0 张时禁止任何杠**（`wall.length >= 1` 才可杠；1 张时允许杠并摸走最后一张 → 海底） | 杠的合法性 | 改一个 `if`（v1.4：原 `< 2` 会与「海底含杠后补摸」互斥，已降为 `< 1`） |
 | A6 | 斗地主**两家农民「一张未出」= 出牌次数 0**；反春 = 地主出牌次数恰好 1 | 春天判定 | 用 `playCounts` 表达，改判定式即可 |
 | A7 | 斗地主 `8888+66` 视为 **`four2`（两张 6 当两个单张）** | 牌型识别 | 加一个分支拒绝 |
 | A8 | 一炮多响时若多家胡，**点炮者逐家付满倍数**（不封顶总额） | 分数 | 若有总额封顶需求需另加 |
@@ -1624,9 +1626,9 @@ T01 工程基础设施（19 文件）───┬──▶ T02 麻将判定内�
 ## 15.2 V3 · 麻将计分模型 v1.2（**替代 §3.4 / §3.5 的付款部分 / §3.6**）
 
 > **v1.2 = D-1 裁决后的最终口径**：番种明细沿用 GDD（v1.1 成果），**合成为指数 + 16 倍封顶**（v1.0 的数学结构）。
-> 一句话记法：**番还是那些番（11 种），算分回到 `2^(番-1)`，封顶 16 倍。**
+> 一句话记法：**番还是那些番（12 种），算分回到 `2^(番-1)`，封顶 16 倍。**
 
-### 15.2.1 番种表（**11 种** = GDD 10 种 + 恢复「自摸」）
+### 15.2.1 番种表（**12 种** = 8 主番 + 4 加番，与 `FAN_VALUES` 一一对应）
 
 | 番种 | 番数 | 类型 | 判定条件 | 叠加规则 |
 |---|---|---|---|---|
@@ -1732,6 +1734,10 @@ S_win   = B × mult                                 // ★ B ∈ {1,2,5}，默�
 **为什么暗杠必须 2×B（D-3 复审，team-lead 裁决）**：按 GDD 的 `1×B`，暗杠总收 = 3B，补杠也是 3B —— 而**补杠只是碰后补第四张（别人打出来的牌），暗杠要自己摸齐四张**，后者难度高一个量级，同价等于劝退暗杠。抬到 `2×B` 后梯度为 **暗杠 6B > 补杠 3B > 直杠 2B**（直杠是一次性三家牌型，独付 2B 但只有一家出钱，是「谁点谁付」的惩罚性设计，不参与总量比较）。
 
 **海底捞月的口径（v1.3 明确）**：**任何摸牌**（正常 `pop` 或杠后补摸 `shift`）之后 `wall.length === 0` 即为海底，**含杠后补摸摸到最后一张**。两种摸牌共用同一个游标（`wall.length`），不存在第二套剩余数。
+
+> ✅ **已裁决（T03 复审 F-2，team-lead 拍 (a)）**：杠门槛由 `wall.length >= 2` **降为 `>= 1`** 后本句才成立——原门槛下补摸必然在 `>=2` 时发生，摸完 `>=1`，**永远不可能摸空牌墙**，本句是死条款（150 局实测「补摸后牌墙空」= 0 次）。
+> 降为 `>= 1` 后：`wall.length===1` 时仍可杠 → 补摸拿走最后一张 → `wall.length===0` → 若成胡则 `海底捞月 + 杠上开花 + 自摸` 三条同计；若不成胡，下家要摸牌时 `wall.length===0` → 流局，由 `drawForCurrent` 的 `wall.length===0 → endRoundByDraw` 兜住，无歧义。
+> 同步改动：`validateAction` 的 `GANG` 分支与 `legalActions` 的杠枚举（两处 `state.wall.length < 2` → `< 1`）、`computeEligible` 的 `canGangIt`、单测 `e13`（`wall.length===1` 断言从「不含 gang」反转为「含 gang」，并补 `wall.length===0` 的负例）。
 
 关闭「刮风下雨」开关时：**杠仍成立、仍补牌，但不产生收付**。
 
